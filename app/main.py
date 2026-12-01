@@ -3,13 +3,15 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-
+import os
+from .seed import seed_if_empty
 from . import models  # noqa: F401  (registra las tablas)
 from .database import Base, engine
 from .routers import bookings, customers, rooms
 
 Base.metadata.create_all(bind=engine)
-
+if os.getenv("SEED_DEMO_DATA", "true").lower() == "true":
+    seed_if_empty()
 STATIC_DIR = Path(__file__).parent / "static"
 
 app = FastAPI(title="SpaceBook", description="Reservación de salas de un espacio de coworking", version="1.0.0")
