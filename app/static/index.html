@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpaceBook</title>
+<style>
+:root{--bg:#0e1124;--panel:#151a33;--panel2:#1d2444;--line:#2f3965;--ink:#e8eaf8;--mut:#98a2d0;--ac:#818cf8;--onac:#0c0f26;--ok:#7dd3fc;--bad:#f0788a}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:28px 32px 4px;max-width:1280px;margin:auto}
+h1{margin:0;font-size:26px}h1 span{color:var(--ac)}
+header p{margin:4px 0 0;color:var(--mut)}
+main{padding:0 32px 40px;max-width:1280px;margin:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font-size:26px}.stat small{color:var(--mut)}
+nav{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-top:8px;overflow-x:auto}
+nav button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--mut);padding:10px 16px;cursor:pointer;font:inherit;white-space:nowrap}
+nav button.on{color:var(--ink);border-color:var(--ac)}
+.bar{display:flex;gap:10px;margin:16px 0;flex-wrap:wrap}
+input,select{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit;min-width:0}
+.bar input{flex:1;min-width:180px}
+button.p{background:var(--ac);color:var(--onac);border:0;border-radius:8px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
+button.g{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:5px 10px;cursor:pointer;font:inherit}
+button.g:hover{border-color:var(--ac)}button.d:hover{border-color:var(--bad);color:var(--bad)}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 14px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.6px;background:var(--panel2)}
+tr:last-child td{border-bottom:0}tbody tr:hover{background:#ffffff0a}
+td.act{display:flex;gap:6px}.empty{padding:28px;text-align:center;color:var(--mut)}
+.pill{padding:2px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);font-size:12px}
+.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(440px,92vw)}
+dialog::backdrop{background:#000a}dialog h3{margin:0 0 4px}
+label{display:block;margin:12px 0 4px;color:var(--mut);font-size:12px}
+dialog input,dialog select{width:100%}
+.row{display:flex;gap:8px;margin-top:6px}.row select{flex:1}.row input{width:80px}
+.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+#toast{position:fixed;bottom:20px;right:20px;background:var(--panel2);border:1px solid var(--ac);padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;max-width:80vw}
+#toast.show{opacity:1}#toast.bad{border-color:var(--bad)}
+</style>
+</head>
+<body>
+<header><h1>Space<span>Book</span></h1><p>Salas, clientes y reservaciones del espacio de coworking</p></header>
+<main>
+<div class="stats" id="stats"></div>
+<nav id="nav"></nav>
+<div class="bar"><input id="q" placeholder="Buscar en la tabla…"><button class="g" id="rf">Actualizar</button><button class="p" id="nw"></button></div>
+<div class="wrap" id="tbl"></div>
+</main>
+<dialog id="dlg"><form id="frm"><h3 id="ttl"></h3><div id="fs"></div><div class="foot"><button type="button" class="g" id="cx">Cancelar</button><button class="p">Guardar</button></div></form></dialog>
+<div id="toast"></div>
+<script>
+const CONFIG={
+ pills:['status'],ok:['CONFIRMADA'],bad:['CANCELADA'],money:['hourly_rate','total_price','refund_amount'],
+ stats:[
+  {l:'Salas activas',f:d=>d.rooms.filter(r=>r.active).length},
+  {l:'Clientes con membresía',f:d=>d.customers.filter(c=>c.is_member).length},
+  {l:'Reservaciones confirmadas',f:d=>d.bookings.filter(b=>b.status==='CONFIRMADA').length},
+  {l:'Ingresos confirmados',f:d=>'$'+d.bookings.filter(b=>b.status==='CONFIRMADA').reduce((a,b)=>a+b.total_price,0).toFixed(2)}],
+ resources:[
+  {key:'rooms',label:'Salas',one:'sala',path:'/rooms',edit:true,del:true,
+   cols:[['id','ID'],['name','Nombre'],['capacity','Capacidad'],['hourly_rate','Tarifa/hora'],['active','Activa']],
+   fields:[{n:'name',l:'Nombre'},{n:'capacity',l:'Capacidad',t:'number'},{n:'hourly_rate',l:'Tarifa por hora',t:'number'},{n:'active',l:'Sala activa',t:'checkbox',c:false}]},
+  {key:'customers',label:'Clientes',one:'cliente',path:'/customers',edit:true,del:true,
+   cols:[['id','ID'],['name','Nombre'],['email','Correo'],['is_member','Miembro']],
+   fields:[{n:'name',l:'Nombre'},{n:'email',l:'Correo'},{n:'is_member',l:'Cliente con membresía',t:'checkbox'}]},
+  {key:'bookings',label:'Reservaciones',one:'reservación',path:'/bookings',edit:true,
+   cols:[['id','ID'],['room_id','Sala','rooms:name'],['customer_id','Cliente','customers:name'],['start','Inicio'],['end','Fin'],['attendees','Asistentes'],['total_price','Total'],['status','Estado'],['refund_amount','Reembolso']],
+   fields:[{n:'room_id',l:'Sala',t:'ref',ref:'rooms:name',e:false},{n:'customer_id',l:'Cliente',t:'ref',ref:'customers:name',e:false},{n:'start',l:'Inicio',t:'datetime-local'},{n:'end',l:'Fin',t:'datetime-local'},{n:'attendees',l:'Asistentes',t:'number'}],
+   actions:[{l:'Cancelar',url:r=>`/bookings/${r.id}/cancel`,show:r=>r.status==='CONFIRMADA'}]}
+ ]
+};
+const C=CONFIG,$=s=>document.querySelector(s),S={d:{},cur:C.resources[0].key,q:''};
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tt;const toast=(m,bad)=>{const t=$('#toast');t.textContent=m;t.className='show'+(bad?' bad':'');clearTimeout(tt);tt=setTimeout(()=>t.className='',3500)};
+const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+ if(r.status===204)return null;const j=await r.json().catch(()=>({}));
+ if(!r.ok){let d=j.detail;if(Array.isArray(d))d=d.map(x=>(x.loc||[]).slice(1).join('.')+': '+x.msg).join(' · ');throw new Error(d||'Error '+r.status)}return j};
+const res=k=>C.resources.find(r=>r.key===k);
+const look=(s,id)=>{const[k,f]=s.split(':'),x=(S.d[k]||[]).find(r=>r.id===id);return x?x[f]:'#'+id};
+const cell=(c,row)=>{const[k,,ref]=c,v=row[k];
+ if(ref)return esc(look(ref,v));
+ if(Array.isArray(v))return esc(v.map(i=>look(C.lineRef,i.product_id)+' ×'+i.quantity).join(', '));
+ if(v===null||v===undefined||v==='')return '—';
+ if(typeof v==='boolean')return v?'✓':'—';
+ if(C.pills.includes(k))return `<span class="pill ${C.ok.includes(v)?'ok':C.bad.includes(v)?'bad':''}">${esc(v)}</span>`;
+ if(C.money.includes(k))return '$'+Number(v).toFixed(2);
+ if(/^\d{4}-\d\d-\d\dT/.test(v))return esc(v.replace('T',' ').slice(0,16));
+ return esc(v)};
+async function load(){try{await Promise.all(C.resources.map(async r=>S.d[r.key]=await api('GET',r.path)));render()}catch(e){toast(e.message,true)}}
+function render(){
+ $('#stats').innerHTML=C.stats.map(s=>`<div class="stat"><b>${s.f(S.d)}</b><small>${s.l}</small></div>`).join('');
+ $('#nav').innerHTML=C.resources.map(r=>`<button data-k="${r.key}" class="${r.key===S.cur?'on':''}">${r.label} <small>${(S.d[r.key]||[]).length}</small></button>`).join('');
+ const r=res(S.cur),q=S.q.toLowerCase();
+ $('#nw').textContent='+ Nuevo '+r.one;$('#nw').style.display=r.create===false?'none':'';
+ const rows=(S.d[r.key]||[]).filter(x=>!q||r.cols.map(c=>String(cell(c,x)).replace(/<[^>]+>/g,'')).join(' ').toLowerCase().includes(q));
+ const hasAct=r.edit||r.del||(r.actions||[]).length;
+ $('#tbl').innerHTML=rows.length?`<table><thead><tr>${r.cols.map(c=>`<th>${c[1]}</th>`).join('')}${hasAct?'<th></th>':''}</tr></thead><tbody>${rows.map(x=>`<tr>${r.cols.map(c=>`<td>${cell(c,x)}</td>`).join('')}${hasAct?`<td class="act">${r.edit?`<button class="g" data-a="edit" data-id="${x.id}">Editar</button>`:''}${(r.actions||[]).map((a,i)=>!a.show||a.show(x)?`<button class="g" data-a="x${i}" data-id="${x.id}">${a.l}</button>`:'').join('')}${r.del?`<button class="g d" data-a="del" data-id="${x.id}">Eliminar</button>`:''}</td>`:''}</tr>`).join('')}</tbody></table>`:'<div class="empty">Sin registros todavía.</div>'}
+const fld=(f,v)=>{const id='f_'+f.n;let val=v[f.n];if(val===undefined||val===null)val=f.d;
+ const lab=`<label for="${id}">${f.l}</label>`;
+ if(f.t==='select')return lab+`<select id="${id}">${f.o.map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+ if(f.t==='ref'){const[k,fl]=f.ref.split(':');return lab+`<select id="${id}">${(S.d[k]||[]).map(o=>`<option value="${o.id}" ${o.id===val?'selected':''}>${esc(f.fmt?f.fmt(o):o[fl])}</option>`).join('')}</select>`}
+ if(f.t==='checkbox')return `<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="${id}" ${val?'checked':''} style="width:auto"> ${f.l}</label>`;
+ if(f.t==='lines')return lab+`<div id="${id}"></div><button type="button" class="g" id="${id}_add" style="margin-top:8px">+ Añadir producto</button>`;
+ if(f.t==='datetime-local'&&val)val=String(val).slice(0,16);
+ return lab+`<input id="${id}" type="${f.t||'text'}" ${f.t==='number'?'step="any"':''} value="${val===undefined?'':esc(val)}">`};
+const addLine=f=>{const[k,fl]=f.ref.split(':'),d=document.createElement('div');d.className='row';
+ d.innerHTML=`<select>${(S.d[k]||[]).map(o=>`<option value="${o.id}">${esc(f.fmt?f.fmt(o):o[fl])}</option>`).join('')}</select><input type="number" min="1" value="1"><button type="button" class="g d">✕</button>`;
+ d.querySelector('button').onclick=()=>d.remove();$('#f_'+f.n).appendChild(d)};
+const collect=(fs,edit)=>{const b={};for(const f of fs){const el=$('#f_'+f.n);let v;
+ if(f.t==='checkbox')v=el.checked;
+ else if(f.t==='lines')v=[...el.children].map(r=>({product_id:+r.querySelector('select').value,quantity:+r.querySelector('input').value}));
+ else{v=el.value;if(v===''&&(edit||f.t==='number'||f.t==='ref'))continue;if(f.t==='number'||f.t==='ref')v=Number(v)}
+ b[f.n]=v}return b};
+let sub;
+function openForm(title,fs,vals,submit,edit){
+ $('#ttl').textContent=title;$('#fs').innerHTML=fs.map(f=>fld(f,vals)).join('');
+ fs.filter(f=>f.t==='lines').forEach(f=>{$('#f_'+f.n+'_add').onclick=()=>addLine(f);addLine(f)});
+ sub=async()=>{try{await submit(collect(fs,edit));$('#dlg').close();toast('Guardado');load()}catch(e){toast(e.message,true)}};
+ $('#dlg').showModal()}
+$('#frm').onsubmit=e=>{e.preventDefault();sub()};$('#cx').onclick=()=>$('#dlg').close();
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(b){S.cur=b.dataset.k;S.q='';$('#q').value='';render()}};
+$('#q').oninput=e=>{S.q=e.target.value;render()};$('#rf').onclick=load;
+$('#nw').onclick=()=>{const r=res(S.cur);openForm('Nuevo '+r.one,r.fields.filter(f=>f.c!==false),{},v=>api('POST',r.path,v))};
+$('#tbl').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+ const r=res(S.cur),row=S.d[S.cur].find(x=>x.id==b.dataset.id),a=b.dataset.a;
+ if(a==='edit')openForm('Editar '+r.one,r.fields.filter(f=>f.e!==false),row,v=>api('PUT',r.path+'/'+row.id,v),true);
+ else if(a==='del'){if(confirm('¿Eliminar este registro?'))try{await api('DELETE',r.path+'/'+row.id);toast('Eliminado');load()}catch(x){toast(x.message,true)}}
+ else{const x=r.actions[+a.slice(1)],go=v=>api(x.method||'POST',x.url(row),x.body?x.body(v&&v.v):undefined);
+  if(x.prompt)openForm(x.l,[{n:'v',l:x.prompt,t:x.o?'select':'number',o:x.o}],{},go);else try{await go();toast('Listo');load()}catch(y){toast(y.message,true)}}};
+load();
+</script>
+</body>
+</html>

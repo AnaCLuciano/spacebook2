@@ -13,6 +13,7 @@ app/
   schemas.py    esquemas Pydantic de entrada/salida
   services.py   lógica de negocio
   routers.py    endpoints HTTP
+  static/       interfaz web (index.html)
 tests/          pruebas de humo (pytest)
 ```
 
@@ -24,6 +25,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
+Interfaz web: http://localhost:8000/ (HTML + JS sin dependencias, servida por la propia API).
 Documentación interactiva: http://localhost:8000/docs
 
 ## Ejecutar con Docker

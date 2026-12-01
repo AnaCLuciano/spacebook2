@@ -51,3 +51,8 @@ def test_cancelacion_con_reembolso_total():
     cancelled = client.post(f"/bookings/{booking['id']}/cancel").json()
     assert cancelled["status"] == "CANCELADA" and cancelled["refund_amount"] == booking["total_price"]
     assert client.post(f"/bookings/{booking['id']}/cancel").status_code == 409
+
+
+def test_interfaz_web_disponible():
+    res = client.get("/")
+    assert res.status_code == 200 and "<title>" in res.text
